@@ -82,6 +82,7 @@
   .chips button { min-height:44px; padding:0 13px; border:1px solid var(--line); border-radius:22px; background:var(--card); font-size:14px; }
   .chips button.on { background:var(--accent); border-color:var(--accent); color:var(--accent-t); font-weight:bold; }
   .cbar { margin-top:12px; } .cbar .t { display:flex; justify-content:space-between; gap:8px; font-size:14px; margin-bottom:4px; } .cbar .t span:last-child { white-space:nowrap; }
+  button.cbar { display:block; width:100%; min-height:52px; padding:4px 0; margin-top:8px; border:0; background:none; text-align:left; } button.cbar.on .t span:first-child { color:var(--accent); font-weight:bold; }
   .months { display:flex; gap:6px; height:170px; align-items:stretch; }
   .months button { flex:1; min-width:0; border:0; background:none; padding:0; display:flex; flex-direction:column; justify-content:flex-end; align-items:center; font-size:12px; }
   .months .b { width:min(30px, 70%); background:var(--mark); border-radius:4px 4px 0 0; } .months .x { border-top:1px solid var(--line); width:100%; padding-top:4px; color:var(--sub); }
@@ -140,6 +141,7 @@
       <div class="two" style="margin-top:10px"><div><label for="from">시작일</label><input type="date" id="from"></div><div><label for="to">종료일</label><input type="date" id="to"></div></div>
     </div>
     <div class="card"><h2 id="sTitle"></h2><div class="stats" id="sStats"></div><p class="note" id="sNote"></p><p class="note" id="sPrev"></p></div>
+    <div class="card"><h2>시즌과 비수기 비교</h2><div id="sSeasons"></div><p class="note">막대는 하루 평균 지출입니다. 누르면 그 기간의 통계가 나옵니다.</p></div>
     <div class="card"><h2>분류별 지출</h2><div id="sCats"></div></div>
     <div class="card"><h2>메소 구매</h2><div class="stats" id="sMeso"></div></div>
     <div class="card"><h2>최근 6개월 지출</h2><div class="months" id="sMonths"></div><p class="note">막대를 누르면 그 달 달력으로 갑니다.</p></div>

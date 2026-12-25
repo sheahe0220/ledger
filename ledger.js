@@ -67,6 +67,21 @@ function calendarDays(ym) {
 // Maple week runs Thursday to Wednesday.
 const mapleWeek = d => { const a = addDays(d, -((toDate(d).getDay() + 3) % 7)); return [a, addDays(a, 6)]; };
 
+// Challengers World growth periods from the official notices. A season closes before maintenance on its end date,
+// so its last day here is the day before: season 4 News/Update/805 (6/18 - 9/17), season 5 News/Update/819 (12/17 - 3/18).
+const SEASONS = [{ n: 4, a: '2026-06-18', b: '2026-09-16' }, { n: 5, a: '2026-12-17', b: '2027-03-17' }];
+
+// Seasons and the off-seasons between them, without gaps or overlap. After the last known season the off-season runs to today.
+function seasonPeriods(today) {
+  const out = [];
+  SEASONS.forEach((s, i) => {
+    out.push({ k: 's' + s.n, name: '챌린저스 시즌 ' + s.n, a: s.a, b: s.b });
+    const next = SEASONS[i + 1], a = addDays(s.b, 1), b = next ? addDays(next.a, -1) : today;
+    if (a <= b) out.push({ k: 'off' + s.n, name: '비수기 (시즌 ' + s.n + ' 뒤)', a, b });
+  });
+  return out.filter(p => p.a <= today);
+}
+
 // Last day to count for a daily mean: days that have not come yet are left out unless they hold records.
 function countedEnd(entries, a, b, today) {
   const last = inRange(entries, a, b).reduce((m, e) => e.date > m ? e.date : m, a), t = today > last ? today : last;
@@ -105,4 +120,4 @@ function toCsv(entries) {
 }
 
 if (typeof module !== 'undefined') module.exports = { ymd, toDate, addDays, daysBetween, validDate, parseWon, cleanEntry, inRange,
-  summarize, monthRange, addMonths, monthly, calendarDays, mapleWeek, countedEnd, prevRange, mergeEntries, toCsv };
+  summarize, monthRange, addMonths, monthly, calendarDays, mapleWeek, seasonPeriods, countedEnd, prevRange, mergeEntries, toCsv };
