@@ -57,12 +57,29 @@ function monthly(entries, lastYm, n) {
   return out;
 }
 
-// Sunday-first cells of one month; null pads the first week.
-function calendarCells(ym) {
-  const [a, b] = monthRange(ym), cells = Array(toDate(a).getDay()).fill(null);
-  for (let d = a; d <= b; d = addDays(d, 1)) cells.push(d);
-  while (cells.length % 7) cells.push(null);
-  return cells;
+// Every date of the weeks that cover the month, so a drag can run into the neighbouring months.
+function calendarDays(ym) {
+  const [a, b] = monthRange(ym), out = [], end = addDays(b, 6 - toDate(b).getDay());
+  for (let d = addDays(a, -toDate(a).getDay()); d <= end; d = addDays(d, 1)) out.push(d);
+  return out;
+}
+
+// Maple week runs Thursday to Wednesday.
+const mapleWeek = d => { const a = addDays(d, -((toDate(d).getDay() + 3) % 7)); return [a, addDays(a, 6)]; };
+
+// Last day to count for a daily mean: days that have not come yet are left out unless they hold records.
+function countedEnd(entries, a, b, today) {
+  const last = inRange(entries, a, b).reduce((m, e) => e.date > m ? e.date : m, a), t = today > last ? today : last;
+  return t < b ? t : b;
+}
+
+// Period to compare with: same days one year / one month earlier, otherwise the window of equal length just before.
+function prevRange(a, b) {
+  const shift = (d, n) => { const ym = addMonths(d.slice(0, 7), n), end = monthRange(ym)[1], x = ym + d.slice(7); return x < end ? x : end; };
+  if (a.endsWith('-01-01') && a.slice(0, 4) === b.slice(0, 4) && a.slice(0, 7) !== b.slice(0, 7)) return [shift(a, -12), shift(b, -12)];
+  if (a.endsWith('-01') && a.slice(0, 7) === b.slice(0, 7))
+    return b === monthRange(b.slice(0, 7))[1] ? monthRange(addMonths(a.slice(0, 7), -1)) : [shift(a, -1), shift(b, -1)];
+  return [addDays(a, -daysBetween(a, b)), addDays(a, -1)];
 }
 
 // Backup merge: same id keeps the newer change, so importing the same file twice adds nothing.
@@ -88,4 +105,4 @@ function toCsv(entries) {
 }
 
 if (typeof module !== 'undefined') module.exports = { ymd, toDate, addDays, daysBetween, validDate, parseWon, cleanEntry, inRange,
-  summarize, monthRange, addMonths, monthly, calendarCells, mergeEntries, toCsv };
+  summarize, monthRange, addMonths, monthly, calendarDays, mapleWeek, countedEnd, prevRange, mergeEntries, toCsv };

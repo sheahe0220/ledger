@@ -1,5 +1,5 @@
 // Offline support: network first, cached copy when offline. Only files of the page are cached, never the records.
-const PREFIX = 'ledger-', CACHE = PREFIX + 'v1';
+const PREFIX = 'ledger-', CACHE = PREFIX + 'v2';
 const FILES = ['./', './index.html', './theme.js', './ledger.js', './app.js', './manifest.json', './icon-180.png', './icon-192.png', './icon-512.png'];
 self.addEventListener('install', e => e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES)).then(() => self.skipWaiting())));
 // Other pages share this origin, so delete only our own old caches.
