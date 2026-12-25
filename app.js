@@ -1,11 +1,11 @@
 // Page logic. Records live only in this browser's localStorage; nothing is sent anywhere (see the CSP in index.html).
+const VERSION = 4;   // same number as CACHE in sw.js and ?v= in index.html, so old and new files never mix
 const KEY = 'mapleLedger_v1', TKEY = 'ledgerTheme';
 const DEF_CATS = { out: ['메소 구매', '메이플포인트 충전', '캐시 아이템', '패키지 · 패스', 'PC방', '기타'], in: ['메소 판매', '아이템 판매', '환불', '기타'] };
 const $ = id => document.getElementById(id);
 const esc = s => String(s).replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
 const n0 = x => Math.round(x).toLocaleString('ko-KR');
 const won = x => n0(x) + '원';
-const nMeso = x => x.toLocaleString('ko-KR', { maximumFractionDigits: 2 }) + '억';
 const short = x => x < 1e4 ? n0(x) : (x < 1e6 ? Math.round(x / 1e3) / 10 : n0(x / 1e4)) + '만';
 const DOW = ['일', '월', '화', '수', '목', '금', '토'];
 const dayName = s => { const d = toDate(s); return (d.getMonth() + 1) + '월 ' + d.getDate() + '일 (' + DOW[d.getDay()] + ')'; };
@@ -44,7 +44,7 @@ function toast(text, label, fn) {
 // ---------- shared pieces ----------
 const stat = (k, v, c = '') => '<div class="stat"><div class="k">' + k + '</div><div class="v ' + c + '">' + v + '</div></div>';
 function item(e) {
-  const sub = [e.meso ? nMeso(e.meso) + ' · 억당 ' + won(e.won / e.meso) : '', e.memo].filter(Boolean).map(esc).join(' · ');
+  const sub = esc(e.memo);
   return '<button class="item" data-id="' + esc(e.id) + '"><span class="m">' + esc(e.cat) + (sub ? '<br><span class="s">' + sub + '</span>' : '') + '</span><span class="w ' + (e.type === 'in' ? 'in' : '') + '">' + (e.type === 'in' ? '+' : '') + won(e.won) + '</span></button>';
 }
 const catBars = r => r.cats.map(c => '<div class="cbar"><div class="t"><span>' + esc(c.name) + '</span><span><b>' + won(c.won) + '</b> · ' + Math.round(c.share * 100) + ' %</span></div><div class="track"><i style="width:' + c.won / r.cats[0].won * 100 + '%"></i></div></div>').join('');
@@ -83,7 +83,7 @@ function renderDay() {
   if (!R) { $('dList').innerHTML = es.map(item).join('') || '<p class="note">기록이 없습니다. + 기록을 누르면 이 날짜로 적습니다.</p>'; return; }
   const n = daysBetween(a, countedEnd(S.entries, a, b, today()));
   $('dList').innerHTML = '<div class="stats">' + stat('지출', won(r.out)) + stat('회수', won(r.in), 'in') + stat('실제 쓴 돈 (지출 - 회수)', won(r.net)) + stat('하루 평균 지출 (' + n + '일)', won(r.out / n)) + '</div>'
-    + (r.meso ? '<p class="note">산 메소 ' + nMeso(r.meso) + ', 평균 시세 1억에 ' + won(r.mesoUnit) + '</p>' : '') + catBars(r)
+    + catBars(r)
     + '<div class="row" style="margin-top:12px"><button class="btn" data-act="stat">통계에서 보기</button><button class="btn" data-act="clear">선택 해제</button></div>' + grouped(es, 50)
     + (es.length > 50 ? '<p class="note">최근 50건만 보입니다. 나머지는 내역에서 볼 수 있습니다.</p>' : '');
 }
@@ -99,7 +99,7 @@ function paint(r) {
   document.querySelectorAll('#grid [data-d]').forEach(b => { const d = b.dataset.d; b.classList.toggle('r', !!r && d >= r[0] && d <= r[1]); b.classList.toggle('sel', !r && d === sel); });
   const show = !!r && tab === 'cal'; $('rbar').hidden = !show; document.body.classList.toggle('ranged', show);
   if (!show) return;
-  const s = summarize(S.entries, r[0], r[1]), md = d => (+d.slice(5, 7)) + '.' + (+d.slice(8));
+  const s = summarize(S.entries, r[0], r[1]);
   $('rText').innerHTML = '<span>' + md(r[0]) + ' - ' + md(r[1]) + ' · ' + s.days + '일 · ' + s.count + '건</span><b>지출 ' + won(s.out) + '</b>' + (s.in ? ' · 회수 ' + won(s.in) : '');
 }
 function clearRange() { R = null; renderCal(); }
@@ -135,33 +135,50 @@ $('grid').addEventListener('touchmove', e => { if (drag && drag.on && e.cancelab
 $('grid').addEventListener('contextmenu', e => e.preventDefault());   // long press must not open a menu
 
 // ---------- statistics ----------
-const PRESETS = { week: '이번 주 (목-수)', month: '이번 달', last: '지난달', d30: '최근 30일', year: '올해', all: '전체' };
+const PRESETS = { week: '이번 주', month: '이번 달', last: '지난달', year: '올해', all: '전체' };
+const dot = d => d.replaceAll('-', '.'), md = d => (+d.slice(5, 7)) + '.' + (+d.slice(8));
 function presetRange(k) {
   const p = seasonPeriods(today()).find(p => p.k === k); if (p) return [p.a, p.b];
   const t = today(), m = t.slice(0, 7), ds = S.entries.map(e => e.date).sort();
-  return { week: mapleWeek(t), month: monthRange(m), last: monthRange(addMonths(m, -1)), d30: [addDays(t, -29), t], year: [t.slice(0, 4) + '-01-01', t.slice(0, 4) + '-12-31'],
+  return { week: mapleWeek(t), month: monthRange(m), last: monthRange(addMonths(m, -1)), year: [t.slice(0, 4) + '-01-01', t.slice(0, 4) + '-12-31'],
            all: ds.length ? [ds[0], ds.at(-1) > t ? ds.at(-1) : t] : [t, t] }[k];
 }
 function renderStat() {
   if (preset) range = presetRange(preset);
-  const [a, b] = range;
-  $('from').value = a; $('to').value = b;
-  const sp = seasonPeriods(today());
-  $('presets').innerHTML = [...Object.entries(PRESETS), ...sp.map(p => [p.k, p.name])].map(([k, v]) => '<button data-p="' + k + '" class="' + (k === preset ? 'on' : '') + '">' + v + '</button>').join('');
-  const r = summarize(S.entries, a, b), t = today(), upto = countedEnd(S.entries, a, b, t), days = daysBetween(a, upto);
-  $('sTitle').textContent = a.replaceAll('-', '.') + ' - ' + b.replaceAll('-', '.');
-  $('sStats').innerHTML = stat('지출', won(r.out)) + stat('회수', won(r.in), 'in') + stat('실제 쓴 돈 (지출 - 회수)', won(r.net)) + stat('하루 평균 지출', won(r.out / days));
-  $('sNote').textContent = r.count ? '기록 ' + r.count + '건, 돈을 쓴 날 ' + r.spendDays + '일. 하루 평균은 ' + days + '일로 나눈 값입니다.' + (r.max ? ' 가장 큰 지출은 ' + dayName(r.max.date) + ' ' + r.max.cat + ' ' + won(r.max.won) + '입니다.' : '') : '이 기간에는 기록이 없습니다.';
-  const pr = prevRange(a, upto), po = summarize(S.entries, pr[0], pr[1]), diff = r.out - po.out, dot = d => d.replaceAll('-', '.');
-  $('sPrev').hidden = preset === 'all' || !r.count || a > t;
-  $('sPrev').textContent = '비교한 기간 ' + dot(pr[0]) + ' - ' + dot(pr[1]) + (po.count ? '의 지출은 ' + won(po.out) + '이고, ' + (diff ? '그때보다 ' + won(Math.abs(diff)) + (diff > 0 ? ' 더' : ' 덜') + ' 썼습니다.' : '같은 금액입니다.') : '에는 기록이 없습니다.');
-  const rows = sp.map(p => { const s = summarize(S.entries, p.a, p.b), n = daysBetween(p.a, countedEnd(S.entries, p.a, p.b, t)); return { ...p, s, n, per: s.out / n }; }), most = Math.max(1, ...rows.map(x => x.per));
-  $('sSeasons').innerHTML = rows.map(x => '<button class="cbar ' + (x.k === preset ? 'on' : '') + '" data-p="' + x.k + '"><span class="t"><span>' + x.name + '</span><span><b>' + won(x.s.out) + '</b></span></span><span class="track" style="display:block"><i style="width:' + x.per / most * 100 + '%"></i></span><span class="note" style="display:block;margin:3px 0 0">' + dot(x.a) + ' - ' + dot(x.b) + ' · 하루 ' + won(x.per) + ' (' + x.n + '일)' + (x.s.in ? ' · 회수 ' + won(x.s.in) : '') + '</span></button>').join('');
+  const [a, b] = range, t = today(), sp = seasonPeriods(t);
+  $('from').value = a; $('to').value = b; if (!preset) $('pick').open = true;
+  $('presets').innerHTML = [...Object.entries(PRESETS), ...sp.map(p => [p.k, p.short])].map(([k, v]) => '<button data-p="' + k + '" class="' + (k === preset ? 'on' : '') + '">' + v + '</button>').join('');
+  const r = summarize(S.entries, a, b), upto = countedEnd(S.entries, a, b, t), days = daysBetween(a, upto), week = preset === 'week' ? ' (목-수)' : '';
+  $('sTitle').textContent = dot(a) + ' - ' + dot(b) + week + ' 쓴 돈';
+  $('sOut').textContent = won(r.out);
+  $('sNet').innerHTML = r.in ? '회수 <span class="in">' + won(r.in) + '</span>을 빼면 <b>' + won(r.net) + '</b>' : '';
+  // Compared with the same days before; silent when that period holds no records.
+  const pr = prevRange(a, upto), po = summarize(S.entries, pr[0], pr[1]), diff = r.out - po.out, f = pr[0].slice(0, 4) === t.slice(0, 4) ? md : dot;
+  $('sPrev').textContent = preset === 'all' || !po.count || a > t ? '' : f(pr[0]) + ' - ' + f(pr[1]) + (diff ? '보다 ' + won(Math.abs(diff)) + (diff > 0 ? ' 더' : ' 덜') + ' 썼습니다' : '과 같은 금액입니다');
+  $('sStats').innerHTML = stat('하루 평균 (' + days + '일)', won(r.out / days)) + stat('돈을 쓴 날', r.spendDays + '일');
+  $('sNote').textContent = r.max ? '가장 큰 지출: ' + md(r.max.date) + ' ' + r.max.cat + ' ' + won(r.max.won) : '이 기간에는 지출 기록이 없습니다.';
   $('sCats').innerHTML = catBars(r) || '<p class="note">지출 기록이 없습니다.</p>';
-  $('sMeso').innerHTML = stat('산 메소', nMeso(r.meso)) + stat('평균 시세 (1억)', r.mesoUnit ? won(r.mesoUnit) : '-') + stat('메소에 쓴 돈', won(r.mesoWon));
-  const ms = monthly(S.entries, t.slice(0, 7), 6), top = Math.max(1, ...ms.map(m => m.won));
-  $('sMonths').innerHTML = ms.map(m => '<button data-m="' + m.ym + '" title="' + m.ym + ' ' + won(m.won) + '" aria-label="' + (+m.ym.slice(5)) + '월 ' + won(m.won) + '"><span class="n">' + (m.won ? short(m.won) : '') + '</span><span class="b" style="height:' + (m.won ? Math.max(2, m.won / top * 120) : 0) + 'px"></span><span class="x">' + (+m.ym.slice(5)) + '월</span></button>').join('');
+  renderTrend(a, b);
+  const rows = sp.map(p => { const s = summarize(S.entries, p.a, p.b), n = daysBetween(p.a, countedEnd(S.entries, p.a, p.b, t)); return { ...p, s, per: s.out / n }; }), most = Math.max(1, ...rows.map(x => x.per));
+  $('sSeasons').innerHTML = rows.map(x => '<button class="cbar ' + (x.k === preset ? 'on' : '') + '" data-p="' + x.k + '"><span class="t"><span>' + x.short + ' <span class="s">' + md(x.a) + ' - ' + md(x.b) + '</span></span><span><b>' + won(x.s.out) + '</b></span></span><span class="track" style="display:block"><i style="width:' + x.per / most * 100 + '%"></i></span><span class="s">하루 ' + won(x.per) + '</span></button>').join('');
 }
+let bars = [];
+function renderTrend(a, b) {
+  const tr = trend(S.entries, a, b), top = Math.max(1, ...tr.bars.map(x => x.won)); bars = tr.bars;
+  $('tTitle').textContent = tr.byDay ? '날짜별 지출' : '월별 지출';
+  $('trend').innerHTML = bars.map(x => '<i style="height:' + (x.won ? Math.max(3, x.won / top * 128) : 0) + 'px"></i>').join('');
+  const step = tr.byDay ? Math.ceil(bars.length / 7) : 1;
+  $('tAxis').innerHTML = bars.map((x, i) => '<span>' + (i % step ? '' : '<b>' + (tr.byDay ? (i === 0 || x.k.endsWith('-01') ? md(x.k) : +x.k.slice(8)) : (+x.k.slice(5)) + '월') + '</b>') + '</span>').join('');
+  $('trend').setAttribute('aria-label', $('tTitle').textContent + ' ' + bars.filter(x => x.won).map(x => x.k + ' ' + won(x.won)).join(', '));
+  pickBar(bars.findIndex(x => x.won === top));
+}
+function pickBar(i) {   // the largest bar first, then whichever bar the finger is on
+  [...$('trend').children].forEach((el, k) => el.classList.toggle('on', k === i));
+  const x = bars[i]; $('tVal').textContent = x ? (x.k.length > 7 ? dayName(x.k) : (+x.k.slice(5)) + '월') + ' ' + won(x.won) : '';
+}
+const barAt = e => { const r = $('trend').getBoundingClientRect(); pickBar(Math.max(0, Math.min(bars.length - 1, Math.floor((e.clientX - r.left) / r.width * bars.length)))); };
+$('trend').addEventListener('pointerdown', barAt);
+$('trend').addEventListener('pointermove', e => { if (e.pointerType === 'mouse' || e.buttons) barAt(e); });
 
 // ---------- list ----------
 function renderList() {
@@ -177,6 +194,7 @@ function renderSet() {
   $('budget').value = S.budget ? n0(S.budget) : '';
   $('cats').innerHTML = ['out', 'in'].map(t => '<label style="margin-top:8px">' + (t === 'out' ? '지출' : '회수') + ' (누르면 삭제)</label><div class="chips">' + S.cats[t].map((c, i) => '<button data-t="' + t + '" data-i="' + i + '">' + esc(c) + ' ✕</button>').join('') + '</div>').join('');
   $('bNote').textContent = '기록 ' + S.entries.length + '건 · 마지막 백업 ' + (S.lastBackup ? ymd(new Date(S.lastBackup)) : '없음');
+  $('ver').textContent = '앱 판 ' + VERSION + '. 새 판이 나오면 저절로 바뀝니다.';
   const cur = localStorage.getItem(TKEY) || 'auto';
   $('themes').innerHTML = [['auto', '폰 설정 따름'], ['light', '라이트'], ['dark', '다크']].map(([k, v]) => '<button data-k="' + k + '" class="' + (k === cur ? 'on' : '') + '">' + v + '</button>').join('');
 }
@@ -199,9 +217,8 @@ function openForm(e) {
   edit = e || null; form = { type: e ? e.type : 'out', cat: e ? e.cat : S.cats.out[0] };
   $('fTitle').textContent = e ? '기록 고치기' : '새 기록'; $('fDel').hidden = !e; $('fErr').hidden = true;
   $('fDate').value = e ? e.date : tab === 'cal' ? sel : today();
-  $('fWon').value = e ? n0(e.won) : ''; $('fMeso').value = e && e.meso ? e.meso : ''; $('fMemo').value = e ? e.memo : '';
-  $('fPrice').value = e && e.meso ? Math.round(e.won / e.meso) : '';
-  const seen = new Set(), recent = e ? [] : [...S.entries].sort((a, b) => b.at - a.at).filter(x => { const k = [x.type, x.cat, x.won, x.meso, x.memo].join('|'); return !seen.has(k) && seen.add(k); }).slice(0, 3);
+  $('fWon').value = e ? n0(e.won) : ''; $('fMemo').value = e ? e.memo : '';
+  const seen = new Set(), recent = e ? [] : [...S.entries].sort((a, b) => b.at - a.at).filter(x => { const k = [x.type, x.cat, x.won, x.memo].join('|'); return !seen.has(k) && seen.add(k); }).slice(0, 3);
   $('fRecent').hidden = !recent.length;
   $('fRecent').querySelector('.chips').innerHTML = recent.map(x => '<button type="button" data-r="' + esc(x.id) + '">' + (x.type === 'in' ? '+' : '') + esc(x.cat) + ' ' + won(x.won) + (x.memo ? ' · ' + esc(x.memo.slice(0, 8)) : '') + '</button>').join('');
   drawForm(); $('dlg').showModal(); $('dlg').scrollTop = 0;
@@ -210,19 +227,13 @@ function drawForm() {
   document.querySelectorAll('#fType button').forEach(b => b.classList.toggle('on', b.dataset.v === form.type));
   const cats = S.cats[form.type].includes(form.cat) || !edit ? S.cats[form.type] : [...S.cats[form.type], form.cat];
   $('fCats').innerHTML = cats.map(c => '<button type="button" data-c="' + esc(c) + '" class="' + (c === form.cat ? 'on' : '') + '">' + esc(c) + '</button>').join('');
-  const isMeso = form.cat.includes('메소'); $('fMesoBox').hidden = !isMeso;
-  if (isMeso && !$('fPrice').value) {   // start from the last price used
-    const last = S.entries.filter(e => e.meso && e.type === form.type).sort(newest)[0]; if (last) $('fPrice').value = Math.round(last.won / last.meso);
-  }
 }
-const dec = id => parseFloat($(id).value.replace(/,/g, ''));
-function calcWon() { const m = dec('fMeso'), p = dec('fPrice'); if (m > 0 && p > 0) $('fWon').value = n0(m * p); }
 function submit(ev) {
   ev.preventDefault();
-  const w = parseWon($('fWon').value), isMeso = !$('fMesoBox').hidden, m = dec('fMeso');
-  const err = !validDate($('fDate').value) ? '날짜를 골라 주세요.' : !(w > 0) ? '금액을 숫자로 넣어 주세요. 3만5천처럼 적어도 됩니다.' : isMeso && $('fMeso').value.trim() && !(m > 0) ? '메소는 억 단위 숫자로 넣어 주세요.' : '';
+  const w = parseWon($('fWon').value);
+  const err = !validDate($('fDate').value) ? '날짜를 골라 주세요.' : !(w > 0) ? '금액을 숫자로 넣어 주세요. 3만5천처럼 적어도 됩니다.' : '';
   if (err) { $('fErr').textContent = err; $('fErr').hidden = false; return; }
-  const e = cleanEntry({ id: edit ? edit.id : newId(), date: $('fDate').value, type: form.type, cat: form.cat, won: w, meso: isMeso ? m : null, memo: $('fMemo').value.trim(), at: Date.now() });
+  const e = cleanEntry({ id: edit ? edit.id : newId(), date: $('fDate').value, type: form.type, cat: form.cat, won: w, meso: edit ? edit.meso : null, memo: $('fMemo').value.trim(), at: Date.now() });
   const before = S.entries;
   S.entries = edit ? before.map(x => x.id === e.id ? e : x) : [...before, e];
   if (!save()) { S.entries = before; $('fErr').textContent = '저장하지 못했습니다. 기기 저장 공간을 확인해 주세요.'; $('fErr').hidden = false; return; }
@@ -273,7 +284,7 @@ pick('dList', 'act', a => { if (a === 'clear') return clearRange(); preset = nul
 on('rClose', clearRange); on('rText', () => $('dCard').scrollIntoView({ block: 'start' }));
 pick('fRecent', 'r', v => {
   const x = S.entries.find(e => e.id === v); if (!x) return;
-  form = { type: x.type, cat: x.cat }; $('fWon').value = n0(x.won); $('fMeso').value = x.meso || ''; $('fPrice').value = x.meso ? Math.round(x.won / x.meso) : ''; $('fMemo').value = x.memo; drawForm();
+  form = { type: x.type, cat: x.cat }; $('fWon').value = n0(x.won); $('fMemo').value = x.memo; drawForm();
 });
 ['dList', 'lItems'].forEach(id => pick(id, 'id', v => { const e = S.entries.find(x => x.id === v); if (e) openForm(e); }));
 ['presets', 'sSeasons'].forEach(id => pick(id, 'p', p => { preset = p; renderStat(); if (id === 'sSeasons') scrollTo(0, 0); }));
@@ -281,14 +292,12 @@ pick('fRecent', 'r', v => {
   const a = $('from').value, b = $('to').value; if (!validDate(a) || !validDate(b)) return;
   preset = null; range = a <= b ? [a, b] : [b, a]; renderStat();
 }, 'change'));
-pick('sMonths', 'm', m => { R = null; goMonth(m); setTab('cal'); });
 on('q', () => { limit = 100; renderList(); }, 'input'); on('ft', () => { limit = 100; renderList(); }, 'change'); on('more', () => { limit += 100; renderList(); });
 on('add', () => openForm()); on('form', submit, 'submit'); on('fCancel', () => $('dlg').close()); on('fDel', removeEntry);
-pick('fType', 'v', v => { if (v !== form.type) { form = { type: v, cat: S.cats[v][0] }; if (!edit) $('fPrice').value = ''; drawForm(); } });
+pick('fType', 'v', v => { if (v !== form.type) { form = { type: v, cat: S.cats[v][0] }; drawForm(); } });
 pick('fCats', 'c', c => { form.cat = c; drawForm(); });
-pick('fQuick', 'v', v => { $('fWon').value = +v ? n0((parseWon($('fWon').value) || 0) + +v) : ''; syncPrice(); });
-on('fMeso', calcWon, 'input'); on('fPrice', calcWon, 'input'); on('fWon', syncPrice, 'input');
-function syncPrice() { const m = dec('fMeso'), w = parseWon($('fWon').value); if (!$('fMesoBox').hidden && m > 0 && w > 0) $('fPrice').value = Math.round(w / m); }
+pick('fQuick', 'v', v => { $('fWon').value = +v ? n0((parseWon($('fWon').value) || 0) + +v) : ''; });
+on('fWon', e => { const el = e.target, d = el.value.replace(/,/g, ''); if (/^\d+$/.test(d) && el.selectionStart === el.value.length) el.value = n0(+d); }, 'input');   // commas while typing
 on('saveBudget', () => { const t = $('budget').value.trim(), w = t ? parseWon(t) : 0; if (Number.isNaN(w)) return toast('예산을 숫자로 넣어 주세요.'); S.budget = w; if (save()) { renderSet(); toast('저장했습니다.'); } });
 on('addCat', () => { const t = $('catType').value, c = $('catName').value.trim(); if (!c) return; if (S.cats[t].includes(c)) return toast('이미 있는 분류입니다.'); S.cats[t].push(c); save(); $('catName').value = ''; renderSet(); });
 pick('cats', 'i', (i, b) => { const t = b.dataset.t, old = [...S.cats[t]]; if (old.length < 2) return toast('분류는 하나 이상 있어야 합니다.'); S.cats[t].splice(+i, 1); save(); renderSet(); toast('분류를 지웠습니다.', '되돌리기', () => { S.cats[t] = old; save(); render(); }); });
@@ -300,4 +309,14 @@ matchMedia('(prefers-color-scheme: dark)').addEventListener('change', applyTheme
 addEventListener('storage', e => { if (e.key === KEY) { load(); render(); } });   // another tab changed the records
 
 load(); applyTheme(); setTab('cal');
-if ('serviceWorker' in navigator && location.protocol === 'https:') addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));
+// A new version takes over by itself: check when the app comes back to the front, reload once it is ready (never while a form is open).
+if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
+  let had = !!navigator.serviceWorker.controller;
+  navigator.serviceWorker.addEventListener('controllerchange', () => {
+    if (!had) { had = true; return; }   // first visit, nothing to replace
+    if ($('dlg').open) $('dlg').addEventListener('close', () => setTimeout(() => location.reload(), 0), { once: true }); else location.reload();
+  });
+  navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).then(reg => {
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) reg.update().catch(() => {}); });   // offline: keep the current version
+  }).catch(() => {});
+}

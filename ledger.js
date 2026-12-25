@@ -1,5 +1,5 @@
 // Pure functions of the spending ledger, shared by the page and test_ledger.js (no DOM, no storage).
-// Entry: { id, date:'YYYY-MM-DD', type:'out'|'in', cat, won, meso|null (in 1e8), memo, at (ms, last change) }
+// Entry: { id, date:'YYYY-MM-DD', type:'out'|'in', cat, won, memo, at (ms, last change) }. Cash amounts only; an old 'meso' value is kept but not shown.
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 const pad = n => String(n).padStart(2, '0');
 const ymd = d => d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate());   // local date, not UTC
@@ -29,19 +29,16 @@ function cleanEntry(e) {
 function inRange(entries, from, to) { return entries.filter(e => e.date >= from && e.date <= to); }
 
 function summarize(entries, from, to) {
-  const r = { out: 0, in: 0, net: 0, count: 0, spendDays: 0, days: daysBetween(from, to), perDay: 0,
-              meso: 0, mesoWon: 0, mesoUnit: null, cats: [], max: null };
+  const r = { out: 0, in: 0, net: 0, count: 0, spendDays: 0, days: daysBetween(from, to), perDay: 0, cats: [], max: null };
   const cat = {}, days = new Set();
   for (const e of inRange(entries, from, to)) {
     r.count++;
     if (e.type === 'in') { r.in += e.won; continue; }
     r.out += e.won; days.add(e.date);
     cat[e.cat] = (cat[e.cat] || 0) + e.won;
-    if (e.meso) { r.meso += e.meso; r.mesoWon += e.won; }
     if (!r.max || e.won > r.max.won) r.max = e;
   }
   r.net = r.out - r.in; r.spendDays = days.size; r.perDay = r.out / r.days;
-  if (r.meso > 0) r.mesoUnit = r.mesoWon / r.meso;
   r.cats = Object.entries(cat).map(([name, won]) => ({ name, won, share: won / r.out })).sort((a, b) => b.won - a.won);
   return r;
 }
@@ -49,12 +46,14 @@ function summarize(entries, from, to) {
 const monthRange = ym => { const [y, m] = ym.split('-').map(Number); return [ym + '-01', ymd(new Date(y, m, 0))]; };
 const addMonths = (ym, n) => { const [y, m] = ym.split('-').map(Number); return ymd(new Date(y, m - 1 + n, 1)).slice(0, 7); };
 
-function monthly(entries, lastYm, n) {
-  const out = [];
-  for (let i = n - 1; i >= 0; i--) { const ym = addMonths(lastYm, -i); out.push({ ym, won: 0 }); }
-  const at = Object.fromEntries(out.map(o => [o.ym, o]));
-  for (const e of entries) if (e.type === 'out' && at[e.date.slice(0, 7)]) at[e.date.slice(0, 7)].won += e.won;
-  return out;
+// Bars for the chosen period: one per day up to 31 days, otherwise one per month (the last 12), counting only days inside the period.
+function trend(entries, a, b) {
+  const byDay = daysBetween(a, b) <= 31, keys = [];
+  if (byDay) for (let d = a; d <= b; d = addDays(d, 1)) keys.push(d);
+  else for (let m = a.slice(0, 7); m <= b.slice(0, 7); m = addMonths(m, 1)) keys.push(m);
+  const bars = (byDay ? keys : keys.slice(-12)).map(k => ({ k, won: 0 })), at = Object.fromEntries(bars.map(x => [x.k, x]));
+  for (const e of inRange(entries, a, b)) { const x = at[byDay ? e.date : e.date.slice(0, 7)]; if (x && e.type === 'out') x.won += e.won; }
+  return { byDay, bars };
 }
 
 // Every date of the weeks that cover the month, so a drag can run into the neighbouring months.
@@ -75,9 +74,9 @@ const SEASONS = [{ n: 4, a: '2026-06-18', b: '2026-09-16' }, { n: 5, a: '2026-12
 function seasonPeriods(today) {
   const out = [];
   SEASONS.forEach((s, i) => {
-    out.push({ k: 's' + s.n, name: '챌린저스 시즌 ' + s.n, a: s.a, b: s.b });
+    out.push({ k: 's' + s.n, name: '챌린저스 시즌 ' + s.n, short: '시즌 ' + s.n, a: s.a, b: s.b });
     const next = SEASONS[i + 1], a = addDays(s.b, 1), b = next ? addDays(next.a, -1) : today;
-    if (a <= b) out.push({ k: 'off' + s.n, name: '비수기 (시즌 ' + s.n + ' 뒤)', a, b });
+    if (a <= b) out.push({ k: 'off' + s.n, name: '비수기 (시즌 ' + s.n + ' 뒤)', short: i ? '비수기 ' + (i + 1) : '비수기', a, b });
   });
   return out.filter(p => p.a <= today);
 }
@@ -113,11 +112,11 @@ function mergeEntries(cur, incoming) {
 function toCsv(entries) {
   const cell = v => { let s = String(v ?? ''); if (typeof v === 'string' && /^[=+\-@\t]/.test(s)) s = "'" + s;
                       return /[",\n\r]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; };
-  const rows = [['날짜', '구분', '분류', '금액 (원)', '메소 (억)', '억당 시세 (원)', '메모']];
+  const rows = [['날짜', '구분', '분류', '금액 (원)', '메모']];
   for (const e of [...entries].sort((a, b) => a.date.localeCompare(b.date) || a.at - b.at))
-    rows.push([e.date, e.type === 'out' ? '지출' : '회수', e.cat, e.won, e.meso ?? '', e.meso ? Math.round(e.won / e.meso) : '', e.memo]);
+    rows.push([e.date, e.type === 'out' ? '지출' : '회수', e.cat, e.won, e.memo]);
   return '\ufeff' + rows.map(r => r.map(cell).join(',')).join('\r\n') + '\r\n';
 }
 
 if (typeof module !== 'undefined') module.exports = { ymd, toDate, addDays, daysBetween, validDate, parseWon, cleanEntry, inRange,
-  summarize, monthRange, addMonths, monthly, calendarDays, mapleWeek, seasonPeriods, countedEnd, prevRange, mergeEntries, toCsv };
+  summarize, monthRange, addMonths, trend, calendarDays, mapleWeek, seasonPeriods, countedEnd, prevRange, mergeEntries, toCsv };

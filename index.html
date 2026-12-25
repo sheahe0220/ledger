@@ -15,7 +15,7 @@
 <link rel="icon" href="icon-192.png" type="image/png">
 <link rel="apple-touch-icon" href="icon-180.png">
 <title>메이플 가계부</title>
-<script src="theme.js"></script>
+<script src="theme.js?v=4"></script>
 <style>
   :root { --bg:#f6f7f9; --card:#fff; --line:#e3e6ea; --text:#1d2330; --sub:#5f6b7d; --accent:#1f7a4d; --accent-t:#fff; --mark:#2a78d6;
           --in:#1f7a4d; --bad:#b42318; --cur:#e8f4ed; --focus:#b9dcc9; --track:#e9ecf0; --bar:rgba(255,255,255,.95); color-scheme:light; }
@@ -83,10 +83,14 @@
   .chips button.on { background:var(--accent); border-color:var(--accent); color:var(--accent-t); font-weight:bold; }
   .cbar { margin-top:12px; } .cbar .t { display:flex; justify-content:space-between; gap:8px; font-size:14px; margin-bottom:4px; } .cbar .t span:last-child { white-space:nowrap; }
   button.cbar { display:block; width:100%; min-height:52px; padding:4px 0; margin-top:8px; border:0; background:none; text-align:left; } button.cbar.on .t span:first-child { color:var(--accent); font-weight:bold; }
-  .months { display:flex; gap:6px; height:170px; align-items:stretch; }
-  .months button { flex:1; min-width:0; border:0; background:none; padding:0; display:flex; flex-direction:column; justify-content:flex-end; align-items:center; font-size:12px; }
-  .months .b { width:min(30px, 70%); background:var(--mark); border-radius:4px 4px 0 0; } .months .x { border-top:1px solid var(--line); width:100%; padding-top:4px; color:var(--sub); }
-  .months .n { font-weight:bold; font-size:11.5px; white-space:nowrap; }
+  .chips.tight { gap:6px 5px; } .chips.tight button { padding:0 12px; }
+  details { margin-top:6px; } summary { min-height:44px; display:flex; align-items:center; color:var(--sub); font-size:14px; cursor:pointer; } summary::after { content:'▾'; margin-left:6px; } details[open] summary::after { content:'▴'; }
+  .hero > .k { font-size:13px; color:var(--sub); } .hero > .v { font-size:34px; font-weight:800; line-height:1.25; letter-spacing:-.5px; overflow-wrap:anywhere; } .hero .c { font-size:14.5px; margin-top:2px; } .hero .c:empty { display:none; } .hero .stats { margin-top:12px; }
+  .s { font-size:12.5px; color:var(--sub); font-weight:normal; }
+  .t { display:flex; justify-content:space-between; align-items:baseline; gap:8px; } .cbar .t { align-items:center; } #tVal { font-size:14px; font-weight:bold; }
+  .trend { display:flex; align-items:flex-end; gap:2px; height:132px; border-bottom:1px solid var(--line); touch-action:pan-y; cursor:pointer; user-select:none; -webkit-user-select:none; }
+  .trend i { flex:1; min-width:0; max-width:46px; margin:0 auto; background:var(--mark); border-radius:4px 4px 0 0; opacity:.45; } .trend i.on { opacity:1; }
+  .axis { display:flex; gap:2px; font-size:11.5px; color:var(--sub); padding-top:4px; height:21px; } .axis span { flex:1; min-width:0; display:flex; justify-content:center; white-space:nowrap; overflow:visible; } .axis b { width:0; display:flex; justify-content:center; font-weight:normal; }
 
   nav { position:fixed; left:0; right:0; bottom:0; z-index:5; background:var(--bar); border-top:1px solid var(--line); padding-bottom:env(safe-area-inset-bottom); }
   nav div { max-width:720px; margin:0 auto; display:flex; }
@@ -116,7 +120,7 @@
     .stat { padding:6px 10px; } .stat .v { font-size:17px; }
     #rbar { right:max(10px, env(safe-area-inset-right)); bottom:8px; } #toast { bottom:8px; left:calc(86px + env(safe-area-inset-left)); }
     dialog { max-width:780px; max-height:100vh; max-height:100dvh; border-radius:12px; margin:auto; } dialog form { grid-template-columns:1fr 1fr; gap:8px 14px; padding:10px 14px 6px; align-items:end; } #fTitle { display:none; } #fRecent { order:1; } #fErr { order:2; } .foot { order:3; }
-    #form label { margin-bottom:2px; } #fMesoBox:not([hidden]) + div { grid-column:2; } .full { grid-column:1 / -1; }
+    #form label { margin-bottom:2px; } dialog form { grid-auto-flow:dense; } .full { grid-column:1 / -1; }
   }
 </style>
 </head>
@@ -136,15 +140,13 @@
   </div></section>
 
   <section id="stat" hidden>
-    <div class="card">
-      <h2>기간</h2><div class="chips" id="presets"></div>
-      <div class="two" style="margin-top:10px"><div><label for="from">시작일</label><input type="date" id="from"></div><div><label for="to">종료일</label><input type="date" id="to"></div></div>
-    </div>
-    <div class="card"><h2 id="sTitle"></h2><div class="stats" id="sStats"></div><p class="note" id="sNote"></p><p class="note" id="sPrev"></p></div>
-    <div class="card"><h2>시즌과 비수기 비교</h2><div id="sSeasons"></div><p class="note">막대는 하루 평균 지출입니다. 누르면 그 기간의 통계가 나옵니다.</p></div>
+    <div class="card"><div class="chips tight" id="presets"></div>
+      <details id="pick"><summary>날짜 직접 고르기</summary><div class="two"><div><label for="from">시작일</label><input type="date" id="from"></div><div><label for="to">종료일</label><input type="date" id="to"></div></div></details></div>
+    <div class="card hero"><div class="k" id="sTitle"></div><div class="v" id="sOut"></div><div class="c" id="sPrev"></div><div class="c" id="sNet"></div>
+      <div class="stats" id="sStats"></div><p class="note" id="sNote"></p></div>
     <div class="card"><h2>분류별 지출</h2><div id="sCats"></div></div>
-    <div class="card"><h2>메소 구매</h2><div class="stats" id="sMeso"></div></div>
-    <div class="card"><h2>최근 6개월 지출</h2><div class="months" id="sMonths"></div><p class="note">막대를 누르면 그 달 달력으로 갑니다.</p></div>
+    <div class="card"><div class="t"><h2 id="tTitle"></h2><span id="tVal"></span></div><div class="trend" id="trend" role="img"></div><div class="axis" id="tAxis"></div></div>
+    <div class="card"><h2>시즌과 비수기 비교</h2><div id="sSeasons"></div><p class="note">막대 길이는 하루 평균입니다.</p></div>
   </section>
 
   <section id="list" hidden>
@@ -163,7 +165,7 @@
     <div class="card"><h2>백업과 엑셀</h2><div class="row"><button class="btn main" id="backup">백업 저장</button><button class="btn" id="restore">백업 불러오기</button><button class="btn" id="csv">엑셀로 저장</button></div>
       <input type="file" id="file" accept=".json,application/json" hidden><p class="note" id="bNote"></p>
       <p class="note">기록은 이 기기의 이 브라우저에만 저장되고 밖으로 전송되지 않습니다. 브라우저 데이터를 지우면 기록도 지워지니 가끔 백업하세요. 다른 기기로 옮길 때도 백업 파일을 불러오면 됩니다.</p></div>
-    <div class="card"><h2>화면</h2><div class="chips" id="themes"></div></div>
+    <div class="card"><h2>화면</h2><div class="chips" id="themes"></div><p class="note" id="ver"></p></div>
     <div class="card"><h2>전체 삭제</h2><button class="btn warn" id="wipe">모든 기록 지우기</button></div>
   </section>
 </div>
@@ -174,18 +176,17 @@
   <h2 id="fTitle" class="full" style="margin:0"></h2>
   <div class="full" id="fRecent"><label>최근 기록에서 가져오기</label><div class="chips"></div></div>
   <div class="chips" id="fType"><button type="button" data-v="out">지출</button><button type="button" data-v="in">회수</button></div>
-  <div><label for="fDate">날짜</label><input type="date" id="fDate"></div>
-  <div class="full"><label>분류</label><div class="chips" id="fCats"></div></div>
-  <div class="two" id="fMesoBox"><div><label for="fMeso">메소 (억)</label><input id="fMeso" inputmode="decimal"></div><div><label for="fPrice">시세 (원 / 1억)</label><input id="fPrice" inputmode="decimal"></div></div>
-  <div><label for="fWon">금액 (원)</label><input id="fWon" inputmode="numeric" placeholder="예: 85,000"></div>
+  <div><label for="fWon">금액 (원)</label><input id="fWon" inputmode="numeric" placeholder="예: 85,000" autocomplete="off"></div>
   <div class="chips" id="fQuick"><button type="button" data-v="1000">+1천</button><button type="button" data-v="10000">+1만</button><button type="button" data-v="50000">+5만</button><button type="button" data-v="100000">+10만</button><button type="button" data-v="0">지움</button></div>
-  <div><label for="fMemo">메모</label><input id="fMemo" maxlength="200" enterkeyhint="done"></div>
+  <div class="full"><label>분류</label><div class="chips" id="fCats"></div></div>
+  <div><label for="fDate">날짜</label><input type="date" id="fDate"></div>
+  <div><label for="fMemo">메모</label><input id="fMemo" maxlength="200" enterkeyhint="done" autocomplete="off"></div>
   <div class="bad full" id="fErr" role="alert" hidden></div>
   <div class="foot full"><button type="button" class="btn warn" id="fDel">삭제</button><button type="button" class="btn" id="fCancel">취소</button><button type="submit" class="btn main">저장</button></div>
 </form></dialog>
 <div id="rbar" hidden><button id="rText"></button><button id="rClose" aria-label="기간 선택 해제">✕</button></div>
 <div id="toast" role="status" hidden><span></span><button></button></div>
-<script src="ledger.js"></script>
-<script src="app.js"></script>
+<script src="ledger.js?v=4"></script>
+<script src="app.js?v=4"></script>
 </body>
 </html>
