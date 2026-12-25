@@ -1,0 +1,91 @@
+// Pure functions of the spending ledger, shared by the page and test_ledger.js (no DOM, no storage).
+// Entry: { id, date:'YYYY-MM-DD', type:'out'|'in', cat, won, meso|null (in 1e8), memo, at (ms, last change) }
+const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+const pad = n => String(n).padStart(2, '0');
+const ymd = d => d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate());   // local date, not UTC
+const toDate = s => { const [y, m, d] = s.split('-').map(Number); return new Date(y, m - 1, d); };
+const addDays = (s, n) => { const d = toDate(s); d.setDate(d.getDate() + n); return ymd(d); };
+const daysBetween = (a, b) => Math.round((toDate(b) - toDate(a)) / 864e5) + 1;               // both ends counted
+const validDate = s => DATE_RE.test(s) && ymd(toDate(s)) === s;
+
+// "12,000" -> 12000, "1.5만" -> 15000, "3만5천" -> 35000. NaN when it is not a number.
+function parseWon(s) {
+  const t = String(s).replace(/[,\s원]/g, '');
+  if (!t) return NaN;
+  if (/^\d+(\.\d+)?$/.test(t)) return Math.round(+t);
+  const m = t.match(/^(?:(\d+(?:\.\d+)?)만)?(?:(\d+(?:\.\d+)?)천)?(\d+)?$/);
+  return m && (m[1] || m[2]) ? Math.round((+m[1] || 0) * 1e4 + (+m[2] || 0) * 1e3 + (+m[3] || 0)) : NaN;
+}
+
+// Returns a clean entry or null, used for the form and for every imported row.
+function cleanEntry(e) {
+  if (!e || typeof e !== 'object') return null;
+  const won = Math.round(Number(e.won)), meso = Number(e.meso);
+  if (!validDate(String(e.date)) || !(won > 0) || !['out', 'in'].includes(e.type)) return null;
+  return { id: String(e.id || '').slice(0, 40), date: e.date, type: e.type, cat: String(e.cat || '기타').trim().slice(0, 20) || '기타',
+           won, meso: meso > 0 ? meso : null, memo: String(e.memo || '').slice(0, 200), at: Number(e.at) || 0 };
+}
+
+function inRange(entries, from, to) { return entries.filter(e => e.date >= from && e.date <= to); }
+
+function summarize(entries, from, to) {
+  const r = { out: 0, in: 0, net: 0, count: 0, spendDays: 0, days: daysBetween(from, to), perDay: 0,
+              meso: 0, mesoWon: 0, mesoUnit: null, cats: [], max: null };
+  const cat = {}, days = new Set();
+  for (const e of inRange(entries, from, to)) {
+    r.count++;
+    if (e.type === 'in') { r.in += e.won; continue; }
+    r.out += e.won; days.add(e.date);
+    cat[e.cat] = (cat[e.cat] || 0) + e.won;
+    if (e.meso) { r.meso += e.meso; r.mesoWon += e.won; }
+    if (!r.max || e.won > r.max.won) r.max = e;
+  }
+  r.net = r.out - r.in; r.spendDays = days.size; r.perDay = r.out / r.days;
+  if (r.meso > 0) r.mesoUnit = r.mesoWon / r.meso;
+  r.cats = Object.entries(cat).map(([name, won]) => ({ name, won, share: won / r.out })).sort((a, b) => b.won - a.won);
+  return r;
+}
+
+const monthRange = ym => { const [y, m] = ym.split('-').map(Number); return [ym + '-01', ymd(new Date(y, m, 0))]; };
+const addMonths = (ym, n) => { const [y, m] = ym.split('-').map(Number); return ymd(new Date(y, m - 1 + n, 1)).slice(0, 7); };
+
+function monthly(entries, lastYm, n) {
+  const out = [];
+  for (let i = n - 1; i >= 0; i--) { const ym = addMonths(lastYm, -i); out.push({ ym, won: 0 }); }
+  const at = Object.fromEntries(out.map(o => [o.ym, o]));
+  for (const e of entries) if (e.type === 'out' && at[e.date.slice(0, 7)]) at[e.date.slice(0, 7)].won += e.won;
+  return out;
+}
+
+// Sunday-first cells of one month; null pads the first week.
+function calendarCells(ym) {
+  const [a, b] = monthRange(ym), cells = Array(toDate(a).getDay()).fill(null);
+  for (let d = a; d <= b; d = addDays(d, 1)) cells.push(d);
+  while (cells.length % 7) cells.push(null);
+  return cells;
+}
+
+// Backup merge: same id keeps the newer change, so importing the same file twice adds nothing.
+function mergeEntries(cur, incoming) {
+  const map = new Map(cur.map(e => [e.id, e])); let added = 0, updated = 0, bad = 0;
+  for (const raw of incoming) {
+    const e = cleanEntry(raw);
+    if (!e || !e.id) { bad++; continue; }
+    const old = map.get(e.id);
+    if (!old) { map.set(e.id, e); added++; } else if (e.at > old.at) { map.set(e.id, e); updated++; }
+  }
+  return { entries: [...map.values()], added, updated, bad };
+}
+
+// CSV with BOM so Excel reads Korean; a leading = + - @ is quoted so Excel never runs a memo as a formula.
+function toCsv(entries) {
+  const cell = v => { let s = String(v ?? ''); if (typeof v === 'string' && /^[=+\-@\t]/.test(s)) s = "'" + s;
+                      return /[",\n\r]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; };
+  const rows = [['날짜', '구분', '분류', '금액 (원)', '메소 (억)', '억당 시세 (원)', '메모']];
+  for (const e of [...entries].sort((a, b) => a.date.localeCompare(b.date) || a.at - b.at))
+    rows.push([e.date, e.type === 'out' ? '지출' : '회수', e.cat, e.won, e.meso ?? '', e.meso ? Math.round(e.won / e.meso) : '', e.memo]);
+  return '\ufeff' + rows.map(r => r.map(cell).join(',')).join('\r\n') + '\r\n';
+}
+
+if (typeof module !== 'undefined') module.exports = { ymd, toDate, addDays, daysBetween, validDate, parseWon, cleanEntry, inRange,
+  summarize, monthRange, addMonths, monthly, calendarCells, mergeEntries, toCsv };

@@ -1,0 +1,160 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'unsafe-inline'; img-src 'self'; connect-src 'self'; manifest-src 'self'; worker-src 'self'; form-action 'none'; base-uri 'none'">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#f6f7f9">
+<meta name="color-scheme" content="light dark">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="메이플 가계부">
+<meta name="format-detection" content="telephone=no">
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon-192.png" type="image/png">
+<link rel="apple-touch-icon" href="icon-180.png">
+<title>메이플 가계부</title>
+<script src="theme.js"></script>
+<style>
+  :root { --bg:#f6f7f9; --card:#fff; --line:#e3e6ea; --text:#1d2330; --sub:#5f6b7d; --accent:#1f7a4d; --accent-t:#fff; --mark:#2a78d6;
+          --in:#1f7a4d; --bad:#b42318; --cur:#e8f4ed; --focus:#b9dcc9; --track:#e9ecf0; --bar:rgba(255,255,255,.95); color-scheme:light; }
+  @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+          --bg:#0f1115; --card:#171a20; --line:#2a2f38; --text:#e6e8ec; --sub:#9aa3b2; --accent:#4cc38a; --accent-t:#0f1115; --mark:#3987e5;
+          --in:#4cc38a; --bad:#f07167; --cur:#18332a; --focus:#285a44; --track:#262b34; --bar:rgba(23,26,32,.95); color-scheme:dark; } }
+  :root[data-theme="dark"] {
+          --bg:#0f1115; --card:#171a20; --line:#2a2f38; --text:#e6e8ec; --sub:#9aa3b2; --accent:#4cc38a; --accent-t:#0f1115; --mark:#3987e5;
+          --in:#4cc38a; --bad:#f07167; --cur:#18332a; --focus:#285a44; --track:#262b34; --bar:rgba(23,26,32,.95); color-scheme:dark; }
+  * { box-sizing:border-box; }
+  [hidden] { display:none !important; }
+  html { -webkit-text-size-adjust:100%; text-size-adjust:100%; }
+  body { margin:0; background:var(--bg); color:var(--text); font-size:15px; line-height:1.45; font-variant-numeric:tabular-nums;
+         font-family:-apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo","Malgun Gothic","Noto Sans KR",sans-serif; -webkit-tap-highlight-color:transparent; }
+  button, input, select { font:inherit; color:inherit; touch-action:manipulation; }
+  button { cursor:pointer; }
+  button:focus-visible, input:focus, select:focus { outline:3px solid var(--focus); outline-offset:0; }
+  .wrap { max-width:720px; margin:0 auto; padding:max(12px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-right)) calc(84px + env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left)); }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:14px; margin-bottom:12px; }
+  h2 { font-size:15px; margin:0 0 10px; }
+  .btn { min-height:44px; padding:0 14px; border:1px solid var(--line); border-radius:10px; background:var(--card); }
+  .btn.main { background:var(--accent); border-color:var(--accent); color:var(--accent-t); font-weight:bold; }
+  .btn.warn { color:var(--bad); }
+  .row { display:flex; gap:8px; align-items:center; flex-wrap:wrap; }
+  .note { font-size:12.5px; color:var(--sub); line-height:1.6; margin:8px 0 0; }
+  label { display:block; font-size:12.5px; color:var(--sub); margin-bottom:4px; }
+  input, select { width:100%; min-width:0; min-height:46px; padding:0 11px; border:1px solid var(--line); border-radius:8px; font-size:16px; background:var(--bg); -webkit-appearance:none; appearance:none; }
+  select { padding-right:26px; background-image:linear-gradient(45deg, transparent 50%, var(--sub) 50%), linear-gradient(135deg, var(--sub) 50%, transparent 50%);
+           background-position:calc(100% - 15px) 50%, calc(100% - 10px) 50%; background-size:5px 5px; background-repeat:no-repeat; }
+  .two { display:grid; grid-template-columns:1fr 1fr; gap:10px; }
+  .in { color:var(--in); } .bad { color:var(--bad); }
+
+  .mhead { display:flex; align-items:center; gap:4px; margin-bottom:10px; }
+  .mhead h1 { font-size:19px; margin:0; flex:1; text-align:center; }
+  .mhead .btn { min-width:44px; padding:0 10px; }
+  .stats { display:grid; grid-template-columns:1fr 1fr; gap:8px; }
+  .stat { border:1px solid var(--line); border-radius:10px; padding:10px; min-width:0; }
+  .stat .k { font-size:12px; color:var(--sub); }
+  .stat .v { font-size:19px; font-weight:bold; overflow-wrap:anywhere; }
+  .track { height:10px; border-radius:5px; background:var(--track); overflow:hidden; }
+  .track i { display:block; height:100%; border-radius:0 4px 4px 0; background:var(--mark); }
+  .track i.over { background:var(--bad); }
+  .cal { display:grid; grid-template-columns:repeat(7, minmax(0, 1fr)); gap:3px; }
+  .cal .dow { text-align:center; font-size:12px; color:var(--sub); padding:2px 0; }
+  .cal button { min-height:58px; padding:4px 1px; border:1px solid transparent; border-radius:8px; background:none; display:flex; flex-direction:column; align-items:center; overflow:hidden; }
+  .cal button.has { background:var(--track); }
+  .cal button.today .d { background:var(--accent); color:var(--accent-t); border-radius:10px; padding:0 6px; }
+  .cal button.sel { border-color:var(--accent); background:var(--cur); }
+  .cal .d { font-size:13px; line-height:1.5; } .cal .a { font-size:11px; font-weight:bold; line-height:1.35; white-space:nowrap; } .cal .a.in { font-weight:normal; }
+  .cal .sun { color:var(--bad); } .cal .sat { color:var(--mark); } .cal .today .d { color:var(--accent-t) !important; }
+
+  .item { width:100%; min-height:52px; display:flex; gap:10px; align-items:center; text-align:left; padding:8px 2px; border:0; border-top:1px solid var(--line); background:none; }
+  .item .m { flex:1; min-width:0; } .item .s { font-size:12.5px; color:var(--sub); overflow-wrap:anywhere; } .item .w { font-weight:bold; white-space:nowrap; }
+  .dhead { display:flex; justify-content:space-between; font-size:13px; color:var(--sub); padding:12px 2px 6px; }
+  .chips { display:flex; flex-wrap:wrap; gap:6px; }
+  .chips button { min-height:44px; padding:0 13px; border:1px solid var(--line); border-radius:22px; background:var(--card); font-size:14px; }
+  .chips button.on { background:var(--accent); border-color:var(--accent); color:var(--accent-t); font-weight:bold; }
+  .cbar { margin-top:12px; } .cbar .t { display:flex; justify-content:space-between; gap:8px; font-size:14px; margin-bottom:4px; } .cbar .t span:last-child { white-space:nowrap; }
+  .months { display:flex; gap:6px; height:170px; align-items:stretch; }
+  .months button { flex:1; min-width:0; border:0; background:none; padding:0; display:flex; flex-direction:column; justify-content:flex-end; align-items:center; font-size:12px; }
+  .months .b { width:min(30px, 70%); background:var(--mark); border-radius:4px 4px 0 0; } .months .x { border-top:1px solid var(--line); width:100%; padding-top:4px; color:var(--sub); }
+  .months .n { font-weight:bold; font-size:11.5px; white-space:nowrap; }
+
+  nav { position:fixed; left:0; right:0; bottom:0; z-index:5; background:var(--bar); border-top:1px solid var(--line); padding-bottom:env(safe-area-inset-bottom); }
+  nav div { max-width:720px; margin:0 auto; display:flex; }
+  nav button { flex:1; min-height:54px; border:0; background:none; color:var(--sub); }
+  nav button.on { color:var(--accent); font-weight:bold; box-shadow:inset 0 2px 0 var(--accent); }
+  nav #add { flex:1.15; margin:6px 2px; min-height:46px; border-radius:23px; background:var(--accent); color:var(--accent-t); font-weight:bold; }
+  dialog { border:0; padding:0; margin:auto auto 0; width:100%; max-width:560px; max-height:94vh; max-height:94dvh; border-radius:16px 16px 0 0; background:var(--card); color:var(--text); overflow:auto; }
+  dialog::backdrop { background:rgba(0,0,0,.5); }
+  dialog form { padding:16px 16px calc(16px + env(safe-area-inset-bottom)); display:grid; gap:12px; }
+  .foot { display:flex; gap:8px; } .foot .main { flex:1; }
+  #toast { position:fixed; z-index:9; left:12px; right:12px; bottom:calc(70px + env(safe-area-inset-bottom)); max-width:520px; margin:0 auto; background:#2b303a; color:#fff; border-radius:10px; padding:10px 14px; display:flex; gap:10px; align-items:center; justify-content:space-between; }
+  #toast button { border:0; background:none; color:#7fe0b0; font-weight:bold; min-height:40px; white-space:nowrap; }
+  @media (min-width:600px) { .stats { grid-template-columns:repeat(4, 1fr); } dialog { margin:auto; border-radius:16px; } }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="card" id="warn" hidden></div>
+
+  <section id="cal">
+    <div class="mhead">
+      <button class="btn" id="prev" aria-label="이전 달">‹</button><h1 id="mTitle"></h1>
+      <button class="btn" id="next" aria-label="다음 달">›</button><button class="btn" id="goToday">오늘</button>
+    </div>
+    <div class="card"><div class="stats" id="mStats"></div><div id="budgetBox"></div><p class="note" id="bkp" hidden></p></div>
+    <div class="card"><div class="cal" id="grid"></div></div>
+    <div class="card"><div class="row" style="justify-content:space-between"><h2 id="dTitle" style="margin:0"></h2><span class="note" id="dSum" style="margin:0"></span></div><div id="dList" style="margin-top:8px"></div></div>
+  </section>
+
+  <section id="stat" hidden>
+    <div class="card">
+      <h2>기간</h2><div class="chips" id="presets"></div>
+      <div class="two" style="margin-top:10px"><div><label for="from">시작일</label><input type="date" id="from"></div><div><label for="to">종료일</label><input type="date" id="to"></div></div>
+    </div>
+    <div class="card"><h2 id="sTitle"></h2><div class="stats" id="sStats"></div><p class="note" id="sNote"></p></div>
+    <div class="card"><h2>분류별 지출</h2><div id="sCats"></div></div>
+    <div class="card"><h2>메소 구매</h2><div class="stats" id="sMeso"></div></div>
+    <div class="card"><h2>최근 6개월 지출</h2><div class="months" id="sMonths"></div><p class="note">막대를 누르면 그 달 달력으로 갑니다.</p></div>
+  </section>
+
+  <section id="list" hidden>
+    <div class="card"><div class="two"><div><label for="q">메모 · 분류 검색</label><input type="search" id="q" enterkeyhint="search"></div>
+      <div><label for="ft">구분</label><select id="ft"><option value="">전체</option><option value="out">지출</option><option value="in">회수</option></select></div></div>
+      <p class="note" id="lSum"></p></div>
+    <div class="card"><div id="lItems"></div><button class="btn" id="more" style="width:100%;margin-top:8px">더 보기</button></div>
+  </section>
+
+  <section id="set" hidden>
+    <div class="card"><h2>한 달 예산</h2><div class="row"><input id="budget" inputmode="numeric" placeholder="예: 300,000" aria-label="한 달 예산 (원)" style="flex:1"><button class="btn main" id="saveBudget">저장</button></div>
+      <p class="note">달력 위에 이번 달 지출이 예산의 몇 % 인지 나옵니다. 비워 두고 저장하면 사라집니다.</p></div>
+    <div class="card"><h2>분류</h2><div id="cats"></div>
+      <div class="row" style="margin-top:10px"><select id="catType" aria-label="구분" style="width:88px"><option value="out">지출</option><option value="in">회수</option></select><input id="catName" maxlength="20" placeholder="새 분류 이름" aria-label="새 분류 이름" style="flex:1"><button class="btn" id="addCat">추가</button></div>
+      <p class="note">분류를 지워도 이미 적은 기록은 그대로 남습니다.</p></div>
+    <div class="card"><h2>백업과 엑셀</h2><div class="row"><button class="btn main" id="backup">백업 저장</button><button class="btn" id="restore">백업 불러오기</button><button class="btn" id="csv">엑셀로 저장</button></div>
+      <input type="file" id="file" accept=".json,application/json" hidden><p class="note" id="bNote"></p>
+      <p class="note">기록은 이 기기의 이 브라우저에만 저장되고 밖으로 전송되지 않습니다. 브라우저 데이터를 지우면 기록도 지워지니 가끔 백업하세요. 다른 기기로 옮길 때도 백업 파일을 불러오면 됩니다.</p></div>
+    <div class="card"><h2>화면</h2><div class="chips" id="themes"></div></div>
+    <div class="card"><h2>전체 삭제</h2><button class="btn warn" id="wipe">모든 기록 지우기</button></div>
+  </section>
+</div>
+
+<nav><div><button data-tab="cal">달력</button><button data-tab="stat">통계</button><button id="add">+ 기록</button><button data-tab="list">내역</button><button data-tab="set">설정</button></div></nav>
+
+<dialog id="dlg" aria-labelledby="fTitle"><form id="form" novalidate>
+  <h2 id="fTitle" style="margin:0"></h2>
+  <div class="chips" id="fType"><button type="button" data-v="out">지출</button><button type="button" data-v="in">회수</button></div>
+  <div><label for="fDate">날짜</label><input type="date" id="fDate"></div>
+  <div><label>분류</label><div class="chips" id="fCats"></div></div>
+  <div class="two" id="fMesoBox"><div><label for="fMeso">메소 (억)</label><input id="fMeso" inputmode="decimal"></div><div><label for="fPrice">시세 (원 / 1억)</label><input id="fPrice" inputmode="decimal"></div></div>
+  <div><label for="fWon">금액 (원)</label><input id="fWon" inputmode="numeric" placeholder="예: 85,000"></div>
+  <div class="chips" id="fQuick"><button type="button" data-v="1000">+1천</button><button type="button" data-v="10000">+1만</button><button type="button" data-v="50000">+5만</button><button type="button" data-v="100000">+10만</button><button type="button" data-v="0">지움</button></div>
+  <div><label for="fMemo">메모</label><input id="fMemo" maxlength="200" enterkeyhint="done"></div>
+  <div class="bad" id="fErr" role="alert" hidden></div>
+  <div class="foot"><button type="button" class="btn warn" id="fDel">삭제</button><button type="button" class="btn" id="fCancel">취소</button><button type="submit" class="btn main">저장</button></div>
+</form></dialog>
+<div id="toast" role="status" hidden><span></span><button></button></div>
+<script src="ledger.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
